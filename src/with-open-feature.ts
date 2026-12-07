@@ -92,7 +92,16 @@ export const withOpenFeatureRuntime: Middleware<
 >({
   key: 'flags',
   run: (config) => async (req, ctx) => {
-    const evaluationContext = config.context?.(req, ctx)
+    let evaluationContext: EvaluationContext | undefined
+    try {
+      evaluationContext = config.context?.(req, ctx)
+    } catch {
+      // A callback that cannot build the targeting context is not a bad
+      // request either. Serve the declared defaults without asking the client,
+      // because evaluating without a context could return a variation that is
+      // targeted at someone else.
+      return { flags: { ...config.flags } }
+    }
 
     // Resolve concurrently: one round trip's latency for the whole set rather
     // than the sum.
