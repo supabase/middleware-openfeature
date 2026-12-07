@@ -87,8 +87,10 @@ details.reason // 'ERROR' with errorCode 'TYPE_MISMATCH' when the type is wrong
 
 The middleware never short-circuits. An OpenFeature client already returns the
 default with `reason: 'ERROR'` rather than throwing; if a client rejects anyway,
-the flag falls back to its declared default and the handler still runs. A
-provider outage is not a bad _request_, so there is nothing to reject.
+the flag falls back to its declared default and the handler still runs. The
+same holds if the `context` callback throws: every flag then resolves to its
+declared default without calling the client. A provider outage is not a bad
+_request_, so there is nothing to reject.
 
 If you want to _gate_ on a flag, that is
 [`withFeatureFlag`](https://github.com/supabase/middleware)'s job.

@@ -272,6 +272,27 @@ describe('withOpenFeatureRuntime', () => {
     expect(inner).toHaveBeenCalledOnce()
   })
 
+  it('serves the declared defaults when the context callback throws', async () => {
+    const { client, calls } = makeClient({ values: { a: true, theme: 'dark' } })
+
+    const handler = withOpenFeatureRuntime(
+      {
+        client,
+        flags: { a: false, theme: 'light' },
+        context: () => {
+          throw new Error('ctx boom')
+        },
+      },
+      async (_r, ctx) => Response.json(ctx.flags),
+    )
+
+    const res = await handler(req())
+
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ a: false, theme: 'light' })
+    expect(calls).toEqual([])
+  })
+
   it('leaves the request body readable by the handler', async () => {
     const { client } = makeClient()
 
