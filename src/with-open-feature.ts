@@ -43,8 +43,9 @@ async function resolveFlag(
   flagKey: string,
   defaultValue: FlagValue,
   context: EvaluationContext | undefined,
+  timeoutMs?: number,
 ): Promise<FlagValue> {
-  try {
+  const evaluate = async (): Promise<FlagValue> => {
     switch (typeof defaultValue) {
       case 'boolean':
         return (await client.getBooleanDetails(flagKey, defaultValue, context))
@@ -63,6 +64,24 @@ async function resolveFlag(
             context,
           )
         ).value
+    }
+  }
+
+  try {
+    if (timeoutMs === undefined) {
+      return await evaluate()
+    }
+
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const timeout = new Promise<FlagValue>((resolve) => {
+      timer = setTimeout(() => resolve(defaultValue), timeoutMs)
+    })
+    try {
+      return await Promise.race([evaluate(), timeout])
+    } finally {
+      // Clear the timer when evaluation wins so it cannot keep the event loop
+      // alive or fire after the response is sent.
+      if (timer !== undefined) clearTimeout(timer)
     }
   } catch {
     return defaultValue
@@ -106,6 +125,7 @@ export const withOpenFeatureRuntime: Middleware<
               flagKey,
               defaultValue,
               evaluationContext,
+              config.timeoutMs,
             ),
           ] as const,
       ),
