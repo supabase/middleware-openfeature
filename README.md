@@ -90,6 +90,25 @@ default with `reason: 'ERROR'` rather than throwing; if a client rejects anyway,
 the flag falls back to its declared default and the handler still runs. A
 provider outage is not a bad _request_, so there is nothing to reject.
 
+A provider that accepts the connection but never answers still needs a bound.
+Set the optional `timeoutMs` to fall back to the declared defaults once it
+elapses; omitted, the middleware waits without a limit:
+
+```ts
+withOpenFeature(
+  {
+    client,
+    flags: { betaCheckout: false },
+    timeoutMs: 250,
+  },
+  handler,
+)
+```
+
+Flags resolve concurrently, so `timeoutMs` bounds the whole request's flag
+resolution. Each flag that has not resolved by then falls back to its own
+declared default, and the timeout is cleared as soon as evaluation settles.
+
 If you want to _gate_ on a flag, that is
 [`withFeatureFlag`](https://github.com/supabase/middleware)'s job.
 

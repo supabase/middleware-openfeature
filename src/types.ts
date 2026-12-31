@@ -112,4 +112,13 @@ export interface WithOpenFeatureConfig<F extends FlagDefaults, Base> {
    * @defaultValue no evaluation context is passed to the client
    */
   context?: (req: Request, ctx: Base) => EvaluationContext
+  /**
+   * Maximum time in milliseconds to wait for flag evaluations before falling
+   * back to each flag's declared default. Flag evaluations run concurrently, so
+   * this bounds the whole request's flag resolution. Omit to wait without a
+   * limit.
+   *
+   * @defaultValue no timeout
+   */
+  timeoutMs?: number
 }

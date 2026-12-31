@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type {
   EvaluationContext,
@@ -312,5 +312,100 @@ describe('withOpenFeatureRuntime', () => {
     )
 
     expect(await (await handler(req())).json()).toEqual({ plan: nested })
+  })
+
+  describe('timeoutMs', () => {
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    it('falls back to declared defaults when a provider never answers', async () => {
+      vi.useFakeTimers()
+      const never = () => new Promise<never>(() => {})
+      const client = {
+        getBooleanDetails: never,
+        getStringDetails: never,
+        getNumberDetails: never,
+        getObjectDetails: never,
+      } as unknown as FlagClient
+
+      const handler = withOpenFeatureRuntime(
+        {
+          client,
+          flags: { beta: false, theme: 'light' },
+          timeoutMs: 50,
+        },
+        async (_r, ctx) => Response.json(ctx.flags),
+      )
+
+      const response = handler(req())
+      await vi.advanceTimersByTimeAsync(50)
+
+      expect(await (await response).json()).toEqual({
+        beta: false,
+        theme: 'light',
+      })
+      expect(vi.getTimerCount()).toBe(0)
+    })
+
+    it('keeps flags that resolved in time and falls back only for hanging ones', async () => {
+      vi.useFakeTimers()
+      const client = makeClient({ values: { beta: true } }).client
+      client.getNumberDetails = () => new Promise<never>(() => {})
+
+      const handler = withOpenFeatureRuntime(
+        {
+          client,
+          flags: { beta: false, maxItems: 10 },
+          timeoutMs: 50,
+        },
+        async (_r, ctx) => Response.json(ctx.flags),
+      )
+
+      const response = handler(req())
+      await vi.advanceTimersByTimeAsync(50)
+
+      expect(await (await response).json()).toEqual({
+        beta: true,
+        maxItems: 10,
+      })
+      expect(vi.getTimerCount()).toBe(0)
+    })
+
+    it('clears the timeout timer when all flags resolve first', async () => {
+      vi.useFakeTimers()
+      const { client } = makeClient({ values: { beta: true } })
+
+      const handler = withOpenFeatureRuntime(
+        { client, flags: { beta: false }, timeoutMs: 5_000 },
+        async (_r, ctx) => Response.json(ctx.flags),
+      )
+
+      expect(await (await handler(req())).json()).toEqual({ beta: true })
+      expect(vi.getTimerCount()).toBe(0)
+    })
+
+    it('does not impose a timeout when timeoutMs is omitted', async () => {
+      const slow = (flagKey: string, defaultValue: FlagValue) =>
+        new Promise<EvaluationDetails<never>>((resolve) =>
+          setTimeout(
+            () => resolve({ flagKey, value: defaultValue } as never),
+            100,
+          ),
+        )
+      const client = {
+        getBooleanDetails: slow,
+        getStringDetails: slow,
+        getNumberDetails: slow,
+        getObjectDetails: slow,
+      } as unknown as FlagClient
+
+      const handler = withOpenFeatureRuntime(
+        { client, flags: { beta: false } },
+        async (_r, ctx) => Response.json(ctx.flags),
+      )
+
+      expect(await (await handler(req())).json()).toEqual({ beta: false })
+    })
   })
 })
